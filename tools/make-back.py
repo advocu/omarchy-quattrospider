@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the original 400x560 RGBA art-deco card back for QuattroCell."""
+"""Generate the shared original 400x560 RGBA art-deco card back (made for the sibling plugin; copied here unchanged apart from this line)."""
 
 import math
 from pathlib import Path
