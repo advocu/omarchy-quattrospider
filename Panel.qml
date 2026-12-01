@@ -565,7 +565,7 @@ Item {
 
   // ------------------------------------------------------------- win cascade
   // Spider's foundations sit on the floor of the table, so each card is thrown
-  // upward from its slot and bounces away; a new card launches every few
+  // upward from its slot and bounces away; a new card launches every 6
   // frames so all 104 finish in seconds, not one card at a time.
   property bool cascading: false
   property var cascadeQueue: []
@@ -601,7 +601,7 @@ Item {
 
   function stepCascade() {
     var list = root.fallers.slice()
-    if (root.cascadeTick++ % 4 === 0 && root.cascadeQueue.length > 0) {
+    if (root.cascadeTick++ % 6 === 0 && root.cascadeQueue.length > 0) {
       var q = root.cascadeQueue.slice()
       var item = q.shift()
       root.cascadeQueue = q
