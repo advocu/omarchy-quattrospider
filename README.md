@@ -1,5 +1,7 @@
 # QuattroSpider
 
+![QuattroSpider](preview.png)
+
 Classic Windows XP/Vista/7 Spider Solitaire for `omarchy-shell`.
 
 Deal numbers (`#1`–`1,000,000`) are **QuattroSpider numbers** generated from a

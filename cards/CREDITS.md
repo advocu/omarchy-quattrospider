@@ -30,3 +30,5 @@ python3 tools/make-back.py
 ```
 
 The script is deterministic: the same Pillow version gives the same file.
+
+- `preview.png`: a screenshot of QuattroSpider itself (original work under this repo's MIT licence); the card art it shows is credited above.
