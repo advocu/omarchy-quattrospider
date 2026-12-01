@@ -62,6 +62,9 @@ Item {
 
   property string statusMessage: ""
   property var activeHint: null
+  property var hintList: []
+  property int hintIdx: 0
+  property var hintGame: null
 
   property int rev: 0
   function touch() { root.rev++ }
@@ -236,7 +239,16 @@ Item {
 
   function showHint() {
     if (!root.game || root.game.won || root.stuckOpen) return
-    var h = SP.hint(root.game)
+    // Repeated presses on the same position cycle through SP.hints; any action
+    // replaces root.game, so the list is rebuilt rather than reused stale.
+    if (root.hintGame !== root.game) {
+      root.hintList = SP.hints(root.game)
+      root.hintIdx = 0
+      root.hintGame = root.game
+    } else {
+      root.hintIdx = (root.hintIdx + 1) % root.hintList.length
+    }
+    var h = root.hintList[root.hintIdx]
     if (h.kind === "move" || h.kind === "deal") {
       root.activeHint = h
       hintTimer.restart()
@@ -552,9 +564,13 @@ Item {
   }
 
   // ------------------------------------------------------------- win cascade
+  // Spider's foundations sit on the floor of the table, so each card is thrown
+  // upward from its slot and bounces away; a new card launches every few
+  // frames so all 104 finish in seconds, not one card at a time.
   property bool cascading: false
   property var cascadeQueue: []
-  property var faller: null
+  property var fallers: []
+  property int cascadeTick: 0
 
   function startCascade() {
     if (!root.game) return
@@ -570,7 +586,8 @@ Item {
       }
     }
     root.cascadeQueue = q
-    root.faller = null
+    root.fallers = []
+    root.cascadeTick = 0
     root.cascading = true
     cascade.clear()
   }
@@ -578,44 +595,42 @@ Item {
   function stopCascade() {
     root.cascading = false
     root.cascadeQueue = []
-    root.faller = null
+    root.fallers = []
     cascade.clear()
   }
 
   function stepCascade() {
-    if (!root.faller) {
-      if (root.cascadeQueue.length === 0) { root.cascading = false; return }
+    var list = root.fallers.slice()
+    if (root.cascadeTick++ % 4 === 0 && root.cascadeQueue.length > 0) {
       var q = root.cascadeQueue.slice()
       var item = q.shift()
       root.cascadeQueue = q
       var dir = Math.random() < 0.5 ? -1 : 1
-      root.faller = {
+      list.push({
         url: item.url,
         x: item.x,
         y: item.y,
-        vx: dir * root.cardW * (0.04 + Math.random() * 0.06),
-        vy: -root.cardH * 0.04
-      }
+        vx: dir * root.cardW * (0.05 + Math.random() * 0.07),
+        vy: -root.cardH * (0.17 + Math.random() * 0.08)
+      })
     }
-
-    var fl = root.faller
-    fl.x += fl.vx
-    fl.y += fl.vy
-    fl.vy += root.cardH * 0.013
 
     var floor = root.tableH - root.cardH
-    if (fl.y > floor) {
-      fl.y = floor
-      fl.vy = -fl.vy * 0.78
-      if (Math.abs(fl.vy) < root.cardH * 0.02) fl.vy = -root.cardH * 0.02
+    var alive = []
+    for (var i = 0; i < list.length; i++) {
+      var fl = list[i]
+      fl.x += fl.vx
+      fl.y += fl.vy
+      fl.vy += root.cardH * 0.013
+      if (fl.y > floor) {
+        fl.y = floor
+        fl.vy = -fl.vy * 0.72
+      }
+      cascade.paintCard(fl.url, fl.x, fl.y)
+      if (fl.x + root.cardW >= 0 && fl.x <= root.tableW) alive.push(fl)
     }
-
-    cascade.paintCard(fl.url, fl.x, fl.y)
-
-    if (fl.x + root.cardW < -root.cardW || fl.x > root.tableW + root.cardW)
-      root.faller = null
-    else
-      root.faller = fl
+    root.fallers = alive
+    if (alive.length === 0 && root.cascadeQueue.length === 0) root.cascading = false
   }
 
   Timer {
@@ -1274,8 +1289,6 @@ Item {
                 anchors.fill: parent
                 radius: Math.max(2, root.cardW * 0.09)
                 color: "transparent"
-                border.width: (cardItem.hintSrc || cardItem.hintDst) ? 3 : 0
-                border.color: root.accent
                 scale: cardItem.held ? 1.04 : 1.0
                 Behavior on scale { NumberAnimation { duration: 90 } }
 
@@ -1290,6 +1303,16 @@ Item {
                   mipmap: true
                   asynchronous: true
                   cache: true
+                }
+
+                // Hint outline drawn over the face (a border on body itself sits under the image).
+                Rectangle {
+                  anchors.fill: parent
+                  radius: body.radius
+                  color: "transparent"
+                  visible: cardItem.hintSrc || cardItem.hintDst
+                  border.width: 3
+                  border.color: root.accent
                 }
               }
 
@@ -1345,7 +1368,7 @@ Item {
             z: 800
             renderStrategy: Canvas.Immediate
 
-            property var pending: null
+            property var pending: []
 
             function clear() {
               if (!cascade.available) return
@@ -1359,16 +1382,18 @@ Item {
                 if (!cascade.isImageLoading(url)) cascade.loadImage(url)
                 return
               }
-              cascade.pending = { url: url, x: x, y: y }
+              cascade.pending = cascade.pending.concat([{ url: url, x: x, y: y }])
               cascade.markDirty(Qt.rect(x - 2, y - 2, root.cardW + 4, root.cardH + 4))
             }
 
             onPaint: {
-              var job = cascade.pending
-              if (!job) return
-              cascade.pending = null
+              var jobs = cascade.pending
+              if (jobs.length === 0) return
+              cascade.pending = []
               var ctx = cascade.getContext("2d")
-              ctx.drawImage(job.url, job.x, job.y, root.cardW, root.cardH)
+              // forEach, not a for loop: qmllint 6.12 silently drops most of
+              // this file from analysis when this handler contains a loop.
+              jobs.forEach(function(j) { ctx.drawImage(j.url, j.x, j.y, root.cardW, root.cardH) })
             }
           }
 

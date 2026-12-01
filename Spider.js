@@ -311,59 +311,57 @@ function hasLegalMove(state) {
   return legalMoves(state).length > 0
 }
 
-function hint(state) {
-  if (state.won) return { kind: "none" }
+var HINT_PRIORITY = { "same-suit": 1, "other-suit": 2, "empty": 3 }
+
+// Spec hint order: same suit, other suit, empty column; then longest run,
+// lowest source column, lowest destination column.
+function sortHints(state, moves) {
+  return moves.slice().sort(function(a, b) {
+    return (HINT_PRIORITY[a.cls] - HINT_PRIORITY[b.cls])
+      || ((state.cols[b.src].length - b.idx) - (state.cols[a.src].length - a.idx))
+      || (a.src - b.src) || (a.dst - b.dst)
+  })
+}
+
+// Pointless suggestions: splitting a same-suit run, moving a card that already
+// sits on a next-higher card onto another suit or into an empty column (the XP
+// quirk in the spec), and moving a whole column into an empty one.
+function isPointless(state, m) {
+  var col = state.cols[m.src]
+  var below = m.idx > 0 ? col[m.idx - 1] : null
+  var sitsOnNextHigher = below !== null && below.up && below.rank === col[m.idx].rank + 1
+  if (sitsOnNextHigher && below.suit === col[m.idx].suit) return true
+  if (sitsOnNextHigher && m.cls !== "same-suit") return true
+  return m.cls === "empty" && m.idx === 0
+}
+
+function asHint(m) {
+  return { kind: "move", src: m.src, idx: m.idx, dst: m.dst, cls: m.cls }
+}
+
+// Every suggestion repeated presses of Hint cycle through, in order: useful
+// tableau moves, then the stock if a deal is legal. With neither, the blocked
+// empty column (stock left) or else the pointless legal moves, so the list is
+// [{ kind: "none" }] exactly when isStuck.
+function hints(state) {
+  if (state.won) return [{ kind: "none" }]
   var moves = legalMoves(state)
-  var priority = { "same-suit": 1, "other-suit": 2, "empty": 3 }
-  var best = null
-  var bestPrio = 99
-  var bestLen = -1
-
-  for (var i = 0; i < moves.length; i++) {
-    var m = moves[i]
-    var srcCol = state.cols[m.src]
-    // Skip pointless suggestions: splitting a same-suit run, moving a card that
-    // already sits on a next-higher card onto another suit or into an empty
-    // column (the XP quirk in the spec), and moving a whole column sideways.
-    var below = m.idx > 0 ? srcCol[m.idx - 1] : null
-    var sitsOnNextHigher = below !== null && below.up && below.rank === srcCol[m.idx].rank + 1
-    if (sitsOnNextHigher && below.suit === srcCol[m.idx].suit) continue
-    if ((m.cls === "other-suit" || m.cls === "empty") && sitsOnNextHigher) continue
-    if (m.cls === "empty" && m.idx === 0) continue
-
-    var p = priority[m.cls]
-    var len = srcCol.length - m.idx
-    var better = false
-    if (p < bestPrio) better = true
-    else if (p === bestPrio) {
-      if (len > bestLen) better = true
-      else if (len === bestLen && (m.src < best.src || (m.src === best.src && m.dst < best.dst))) better = true
-    }
-    if (better) {
-      best = m
-      bestPrio = p
-      bestLen = len
-    }
-  }
-
-  if (best) {
-    return { kind: "move", src: best.src, idx: best.idx, dst: best.dst, cls: best.cls }
-  }
-
+  var useful = []
+  for (var i = 0; i < moves.length; i++) if (!isPointless(state, moves[i])) useful.push(moves[i])
+  var out = sortHints(state, useful).map(asHint)
   var cd = canDeal(state)
-  if (cd.ok) return { kind: "deal" }
-  if (cd.reason === "empty-column" && state.stock.length > 0) {
+  if (cd.ok) out.push({ kind: "deal" })
+  if (out.length === 0 && cd.reason === "empty-column" && state.stock.length > 0) {
     for (var c = 0; c < 10; c++) {
-      if (state.cols[c].length === 0) return { kind: "blocked", col: c }
+      if (state.cols[c].length === 0) return [{ kind: "blocked", col: c }]
     }
   }
-  // Only pointless moves remain and no deal: still name one, so "none" means
-  // exactly the "no more legal moves" condition (isStuck).
-  if (moves.length > 0) {
-    var f = moves[0]
-    return { kind: "move", src: f.src, idx: f.idx, dst: f.dst, cls: f.cls }
-  }
-  return { kind: "none" }
+  if (out.length === 0) out = sortHints(state, moves).map(asHint)
+  return out.length ? out : [{ kind: "none" }]
+}
+
+function hint(state) {
+  return hints(state)[0]
 }
 
 function isStuck(state) {
@@ -546,6 +544,7 @@ if (typeof module !== "undefined" && module.exports) {
     legalMoves: legalMoves,
     hasLegalMove: hasLegalMove,
     hint: hint,
+    hints: hints,
     isStuck: isStuck,
     isStarted: isStarted,
     saveState: saveState,

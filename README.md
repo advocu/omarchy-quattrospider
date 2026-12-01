@@ -38,7 +38,7 @@ command may do nothing if you remove the bar icon.
 - `Select` button: Select Game (enter a deal number 1–1,000,000)
 - `Restart` button: Restart the current deal number and difficulty
 - `D` or click stock: Deal a row of 10 cards (forbidden while any column is empty)
-- `H`, `M`, `Hint` button, or click Score: Show an available move
+- `H`, `M`, `Hint` button, or click Score: Show an available move; press again for the next one
 - `Ctrl+Z`, `F10`, or `Undo` button: Unlimited undo (including stock deals and completed suits)
 - `Esc`: Close open dialog, or close panel
 

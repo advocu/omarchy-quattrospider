@@ -517,6 +517,30 @@ heading("9. hasLegalMove, hint, save/validate, and stats")
   check("with an empty stock, hint is 'none' only when isStuck",
     !S.isStuck(sPointless) && S.hint(sPointless).kind === "move")
 
+  // Fallback (only pointless moves, empty stock) must still follow spec priority:
+  // 7S split off 8S may go onto 8D (other suit) or the other 8S (same suit).
+  const sFall = makeState(4, ["8S 7S", "8D", "8S", "KC", "KC", "KD", "KD", "KH", "KH", "2D"], { exactStock: true, stock: "" })
+  const hFall = S.hint(sFall)
+  check("fallback hint follows spec priority (same suit before other suit)",
+    hFall.kind === "move" && hFall.cls === "same-suit" && hFall.dst === 2)
+
+  // Repeated H cycles: hints() lists every suggestion once, legal, in spec order,
+  // ending with the stock when a deal is possible; hint() is its first entry.
+  const sCyc = makeState(4, ["6H", "7C", "7H", "6D 5D", "KC", "QD", "QD", "JD", "JD", "TC"])
+  const hs = typeof S.hints === "function" ? S.hints(sCyc) : []
+  const P = { "same-suit": 1, "other-suit": 2, "empty": 3 }
+  const mv = hs.filter(x => x.kind === "move")
+  const keys = mv.map(x => x.src + ":" + x.idx + ">" + x.dst)
+  check("hints() lists distinct legal moves in spec order, then the stock",
+    mv.length >= 3 && new Set(keys).size === keys.length &&
+    mv.every(x => S.canMove(sCyc, x.src, x.idx, x.dst)) &&
+    mv.every((x, i) => i === 0 || P[mv[i - 1].cls] <= P[x.cls]) &&
+    hs[hs.length - 1].kind === "deal" && JSON.stringify(S.hint(sCyc)) === JSON.stringify(hs[0]),
+    JSON.stringify(hs))
+  const sNone = makeState(4, ["2C", "2C", "4D", "4D", "6H", "6H", "8S", "8S", "TC", "TC"], { exactStock: true, stock: "" })
+  check("hints() is exactly [none] when nothing is possible",
+    typeof S.hints === "function" && JSON.stringify(S.hints(sNone)) === JSON.stringify([{ kind: "none" }]))
+
   // No tableau move + legal deal -> hint deal, isStuck false
   const sDeal = makeState(4, ["2C", "2C", "4D", "4D", "6H", "6H", "8S", "8S", "TC", "TC"])
   const scoreBefore = S.score(sDeal)
