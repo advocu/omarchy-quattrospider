@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Bar icon for QuattroSpider. Clicking toggles the panel in-process via the
@@ -17,7 +18,7 @@ BarWidget {
     bar: root.bar
     text: "♥"
     tooltipText: "QuattroSpider"
-    foreground: Color.accent
+    foreground: Commons.Color.accent
     fixedWidth: root.bar && root.bar.vertical ? -1 : Style.space(27)
     fixedHeight: root.bar && root.bar.vertical ? Style.space(26) : -1
     onPressed: function(b) {
